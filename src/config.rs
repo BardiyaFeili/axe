@@ -2,6 +2,7 @@ use directories::ProjectDirs;
 use serde::{Deserialize, Serialize};
 use std::{collections::HashMap, fs, path::PathBuf};
 
+#[derive(Debug)]
 pub struct AxePaths {
     pub config_dir: PathBuf,
     pub data_dir: PathBuf,
@@ -32,7 +33,8 @@ pub struct PackageEntry {
     pub url: String,
     pub hash: String,
     pub path: PathBuf,
-    pub desktop_file: Option<PathBuf>,
+    pub desktop_file: PathBuf,
+    pub icon_file: Option<PathBuf>,
     #[serde(flatten)]
     pub source: Source,
 }

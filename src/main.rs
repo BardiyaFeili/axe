@@ -1,6 +1,7 @@
 use crate::cli::{Commands, parse_args};
 use crate::config::AxePaths;
 
+mod appimage;
 mod cli;
 mod commands;
 mod config;

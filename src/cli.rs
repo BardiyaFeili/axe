@@ -90,10 +90,6 @@ pub struct AddArgs {
     /// Auto-agree to all prompts
     #[arg(short, long)]
     pub yes: bool,
-
-    /// Create a desktop entry for the package
-    #[arg(short, long)]
-    pub desktop: bool,
 }
 
 #[derive(Debug, Clone)]

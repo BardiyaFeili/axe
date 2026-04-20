@@ -1,4 +1,5 @@
 use crate::{
+    appimage::refresh_metadata,
     cli::{AddArgs, RemoveArgs, RenameArgs, RunArgs, Source as CliSource, UpdateArgs},
     config::{AxePaths, PackageEntry, Source},
     download, github,
@@ -135,27 +136,12 @@ pub async fn handle_add(add_args: AddArgs, paths: &AxePaths) {
             .expect("Failed to download")
     };
 
-    let should_create_desktop = if add_args.yes || add_args.desktop {
-        true
-    } else {
-        print!("Create a desktop entry for {}? [Y/n]: ", name);
-        io::stdout().flush().unwrap();
-        let mut response = String::new();
-        io::stdin().read_line(&mut response).unwrap();
-        let response = response.trim().to_lowercase();
-        response.is_empty() || response == "y" || response == "yes"
-    };
-
-    let desktop_file = if should_create_desktop {
-        match create_desktop_file(&name, &dest, paths) {
-            Ok(p) => Some(p),
-            Err(e) => {
-                eprintln!("Warning: Failed to create desktop file: {}", e);
-                None
-            }
+    let (desktop_file, icon_file) = match refresh_metadata(&name, &dest, paths) {
+        Ok(a) => (a.desktop, a.icon),
+        Err(e) => {
+            eprintln!("Warning: Failed to create desktop file: {}", e);
+            (None, None)
         }
-    } else {
-        None
     };
 
     lockfile.packages.insert(
@@ -166,7 +152,8 @@ pub async fn handle_add(add_args: AddArgs, paths: &AxePaths) {
             url,
             hash,
             path: dest,
-            desktop_file,
+            desktop_file: desktop_file.unwrap(),
+            icon_file,
             source,
         },
     );
@@ -174,24 +161,6 @@ pub async fn handle_add(add_args: AddArgs, paths: &AxePaths) {
         .save_lockfile(&lockfile)
         .expect("Failed to save lockfile");
     println!("Successfully installed {}!", name);
-}
-
-fn create_desktop_file(
-    name: &str,
-    exec_path: &std::path::Path,
-    paths: &AxePaths,
-) -> Result<std::path::PathBuf, String> {
-    let desktop_path = paths.applications_dir.join(format!("{}.desktop", name));
-
-    let content = format!(
-        "[Desktop Entry]\nType=Application\nName={}\nExec={}\nIcon=utilities-terminal\nTerminal=false\nCategories=Utility;\n",
-        name,
-        exec_path.to_string_lossy(),
-    );
-
-    fs::write(&desktop_path, content)
-        .map_err(|e| format!("Failed to write desktop file: {}", e))?;
-    Ok(desktop_path)
 }
 
 pub fn handle_list(paths: &AxePaths) {
@@ -335,8 +304,8 @@ pub fn handle_rename(args: RenameArgs, paths: &AxePaths) {
             eprintln!("Warning: Failed to remove old desktop file: {}", e);
         }
 
-        match create_desktop_file(&args.new_name, &pkg.path, paths) {
-            Ok(new_desktop) => pkg.desktop_file = Some(new_desktop),
+        match refresh_metadata(&args.new_name, &pkg.path, paths) {
+            Ok(a) => pkg.desktop_file = a.desktop,
             Err(e) => {
                 eprintln!("Warning: Failed to create new desktop file: {}", e);
                 pkg.desktop_file = None;
@@ -444,10 +413,7 @@ pub async fn handle_update(args: UpdateArgs, paths: &AxePaths) {
                 pkg_entry.hash = hash;
                 pkg_entry.path = new_dest.clone();
 
-                // Update desktop file if it exists
-                if pkg_entry.desktop_file.is_some() {
-                    let _ = create_desktop_file(&name, &new_dest, paths);
-                }
+                let _ = refresh_metadata(&name, &new_dest, paths);
 
                 println!("Successfully updated {}!", name);
             }
